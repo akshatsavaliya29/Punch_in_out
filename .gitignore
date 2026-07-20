@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+
+# Virtual Environment
+.venv/
+
+# Environment Variables
+.env
+
+# Databasedb.sqlite3
+db.sqlite3
+
+# VS Code
+.vscode/
+
+# Static Files
+staticfiles/
+
+# Media Files
+media/
+
+# Logs
+*.log
+
+# OS Files
+.DS_Store
+Thumbs.db
+
+
+requirements.txt
