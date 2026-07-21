@@ -19,6 +19,15 @@ class punch_inSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attendance
         fields = ['employee_id', 'employee_name']
+    
+    def validate(self, data):
+        employee = data.get('employee_id')
+        # employee_name = data.get('employee_name')
+
+        if not register.objects.filter(employee_id=employee).exists():
+            raise serializers.ValidationError("Employee ID and name do not match any registered user.")
+
+        return data
 
 
 class punch_outSerializer(serializers.ModelSerializer):

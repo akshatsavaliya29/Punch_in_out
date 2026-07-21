@@ -27,8 +27,7 @@ class register(models.Model):
     
 
 class Attendance(models.Model):
-
-    employee_id = models.AutoField(primary_key=True)
+    employee_id = models.ForeignKey(register, on_delete=models.CASCADE, to_field='employee_id')
     employee_name = models.CharField(max_length=100)
     date = models.DateTimeField(default=datetime.now)
     punch_in = models.DateTimeField(null=True, blank=True)

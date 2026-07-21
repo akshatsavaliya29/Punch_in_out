@@ -57,47 +57,16 @@ class loginAPIView(APIView):
             
             return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
 
-
-            # try:
-            #     attendance_record = Attendance.objects.get(employee_name=employee_name, password=password)
-            #     return Response({'message': 'Login successful'})
-            
-            # except Attendance.DoesNotExist:
-            #     return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
-            
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
 
 class punch_inAPIView(APIView):
 
-    def post(self, request):
+    def patch(self, request):
         serializer = punch_inSerializer(data=request.data)
-
         if serializer.is_valid():
-
-            employee_id = serializer.validated_data['employee_id']
-            employee_name = serializer.validated_data['employee_name']
-            
-
             serializer.save()
-
-            try:
-                register.objects.get(employee_id=employee_id, employee_name=employee_name)
-
-            except register.DoesNotExist:
-                return Response({'message': 'Employee not registered'}, status=status.HTTP_400_BAD_REQUEST)
-            
-            today = datetime.now().date()
-
-            attendance = Attendance.objects.filter(employee_id=employee_id, employee_name=employee_name, date__date=today).first()
-
-            if attendance:
-                return Response({'message': 'Already punched in today'}, status=status.HTTP_400_BAD_REQUEST)
-            
-            attendance = Attendance.objects.create(employee_id=employee_id, employee_name=employee_name, punch_in=datetime.now())
-
-            return Response({'message': 'Punch in successful'}, status=status.HTTP_201_CREATED)
-           
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
