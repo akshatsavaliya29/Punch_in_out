@@ -6,7 +6,8 @@ from .models import Attendance, register
 class registerSerializer(serializers.ModelSerializer):
     class Meta:
         model = register
-        fields = '__all__'
+        fields = "__all__"
+
 
 
 class loginSerializer(serializers.Serializer):
@@ -18,31 +19,62 @@ class loginSerializer(serializers.Serializer):
 class punch_inSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attendance
-        fields = ['employee_id', 'employee_name']
-    
-    def validate(self, data):
-        employee = data.get('employee_id')
-        # employee_name = data.get('employee_name')
+        fields = ['email']
 
-        if not register.objects.filter(employee_id=employee).exists():
-            raise serializers.ValidationError("Employee ID and name do not match any registered user.")
+    def validate(self, data):
+        email = data.get('email')
+
+        if not register.objects.filter(email=email).exists():
+            raise serializers.ValidationError("Email does not correspond to any registered user.")
 
         return data
 
-
-class punch_outSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Attendance
-        fields = ['employee_id', 'employee_name']
 
 
 class break_inSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attendance
-        fields = ['employee_id', 'employee_name']
+        fields = ['email']
+
+    def validate(self, data):
+        email = data.get('email')
+
+        if not register.objects.filter(email=email).exists():
+            raise serializers.ValidationError("Email does not correspond to any registered user.")
+
+        return data
 
 
 class break_outSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attendance
-        fields = ['employee_id', 'employee_name']
+        fields = ['email']
+
+    def validate(self, data):
+        email = data.get('email')
+
+        if not register.objects.filter(email=email).exists():
+            raise serializers.ValidationError("Email does not correspond to any registered user.")
+
+        return data
+
+
+
+class punch_outSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Attendance
+        fields = ['email']
+
+    def validate(self, data):
+        email = data.get('email')
+
+        if not register.objects.filter(email=email).exists():
+            raise serializers.ValidationError("Email does not correspond to any registered user.")
+
+        return data
+
+
+class refreshTokenSerializer(serializers.Serializer):
+    refresh_token = serializers.CharField()
+
+    

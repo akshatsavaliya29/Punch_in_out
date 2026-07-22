@@ -15,20 +15,13 @@ class register(models.Model):
     
     def __str__(self):
         return f"Register record for user {self.employee_name} on {self.date}"
-    
 
-# class login(models.Model):
-#     employee_id = models.AutoField(primary_key=True)
-#     employee_name = models.CharField(max_length=100)
-#     password = models.CharField(max_length=10)
-    
-#     def __str__(self):
-#         return f"Login record for user {self.employee_name} on {self.date}"
-    
+
 
 class Attendance(models.Model):
-    employee_id = models.ForeignKey(register, on_delete=models.CASCADE, to_field='employee_id')
-    employee_name = models.CharField(max_length=100)
+    employee_id = models.ForeignKey(register, on_delete=models.CASCADE, to_field='employee_id', related_name='attendance')
+    employee_name = models.CharField(max_length=100, default="Unknown")
+    email = models.EmailField()
     date = models.DateTimeField(default=datetime.now)
     punch_in = models.DateTimeField(null=True, blank=True)
     punch_out = models.DateTimeField(null=True, blank=True)
@@ -39,6 +32,3 @@ class Attendance(models.Model):
     
     def __str__(self):
         return f"Attendance record for user {self.employee_name} on {self.date}"
-    
-
-
