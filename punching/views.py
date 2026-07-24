@@ -1,15 +1,18 @@
-from datetime import datetime
+from datetime import datetime, time
 from urllib import request
 
+from django.db.migrations import serializer
 from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework import status
-from .serializers import break_inSerializer, break_outSerializer, loginSerializer, punch_inSerializer, punch_outSerializer, registerSerializer, refreshTokenSerializer
+from .serializers import break_inSerializer, break_outSerializer, loginSerializer, punch_inSerializer, punch_outSerializer, registerSerializer, refreshTokenSerializer, workingHoursSerializer
 from rest_framework.response import Response
 from django.contrib.auth import authenticate
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth.models import User
 from .models import register, Attendance
+from rest_framework.permissions import IsAuthenticated
+from datetime import timedelta
 
 # Create your views here.
 
@@ -20,12 +23,15 @@ class registerAPIView(APIView):
         serializer = registerSerializer(data=request.data)
 
         if serializer.is_valid():
-            employee_name = serializer.validated_data['employee_name']
-            password = serializer.validated_data['password']
+            # employee_name = serializer.validated_data['employee_name']
+            # password = serializer.validated_data['password']
 
-            serializer.save()
+            employee = serializer.save()
+            try:
+                User.objects.create_user(username=employee.employee_name, password=employee.password, email=employee.email)
 
-            User.objects.create_user(username=employee_name, password=password)
+            except Exception as e:
+                return Response({'message': 'Error creating user'}, status=status.HTTP_400_BAD_REQUEST)
 
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         
@@ -37,22 +43,24 @@ class loginAPIView(APIView):
         serializer = loginSerializer(data=request.data)
 
         if serializer.is_valid():
+            employee_id = serializer.validated_data['employee_id']
             employee_name = serializer.validated_data['employee_name']
             password = serializer.validated_data['password']
 
-            user = authenticate(username=employee_name, password=password)
+            user = authenticate( username=employee_name, password=password)
+            if user is not None and register.objects.filter(employee_id=employee_id, employee_name=employee_name).exists():
+                
+                if user is not None:
+                    refresh = RefreshToken.for_user(user)
 
-            if user is not None:
-                refresh = RefreshToken.for_user(user)
-
-                return Response(
-                    {
-                        'message': 'Login successful', 
-                        'refresh_token': str(refresh), 
-                        'access_token': str(refresh.access_token)
-                    },
-                    status=status.HTTP_200_OK,
-                )
+                    return Response(
+                        {
+                            'message': 'Login successful', 
+                            'refresh_token': str(refresh), 
+                            'access_token': str(refresh.access_token)
+                        },
+                        status=status.HTTP_200_OK,
+                    )
             
             return Response({'message': 'Invalid credentials'}, status=status.HTTP_401_UNAUTHORIZED)
 
@@ -60,8 +68,11 @@ class loginAPIView(APIView):
 
 
 class punch_inAPIView(APIView):
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # jwt_headers = request.headers.get('Authorization')
+        # email = decrypt_jwt_token(jwt_headers)
         serializer = punch_inSerializer(data=request.data)
 
         if serializer.is_valid():
@@ -87,8 +98,9 @@ class punch_inAPIView(APIView):
                     {'message': 'Already punched in today'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-
+            name = User.objects.get(email=email).username
             attendance = Attendance.objects.create(
+                employee_name=name,
                 employee_id=employee,
                 email=email,
                 punch_in=datetime.now()
@@ -116,6 +128,7 @@ class punch_inAPIView(APIView):
 
 
 class break_inAPIView(APIView):
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = break_inSerializer(data=request.data)
@@ -138,7 +151,7 @@ class break_inAPIView(APIView):
             try:
                 employee = Attendance.objects.get(
                     employee_id=employee,
-                    email=email,
+                    email=email,  
                     date__date=today
                 )
 
@@ -154,14 +167,23 @@ class break_inAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            if employee.break_in is not None:
+            # if employee.break_in is not None:
+            #     return Response(
+            #         {'message': 'Already on break today'},
+            #         status=status.HTTP_400_BAD_REQUEST
+            #     ) 
+
+            if len(employee.break_in) > len(employee.break_out):
                 return Response(
                     {'message': 'Already on break today'},
                     status=status.HTTP_400_BAD_REQUEST
-                )  
-
-            employee.break_in = datetime.now()
+                )
+            
+            employee.break_in.append(datetime.now())
             employee.save()
+
+            # employee.break_in = datetime.now()
+            # employee.save()
 
             return Response(
                 {
@@ -177,8 +199,9 @@ class break_inAPIView(APIView):
     
 
 class break_outAPIView(APIView):
-
+    permission_classes = [IsAuthenticated]
     def post(self, request):
+
         serializer = break_outSerializer(data=request.data)
         
         if serializer.is_valid():
@@ -217,17 +240,27 @@ class break_outAPIView(APIView):
             
             if employee.punch_out is not None:
                 return Response(
-                    {'message': 'Already punched out today'},
+                    {'message': 'Already punched out today!!!'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            if employee.break_out is not None:
+            # if employee.break_out is not None:
+            #     return Response(
+            #         {'message': 'Already break out today'},
+            #         status=status.HTTP_400_BAD_REQUEST
+            #     )
+            if len(employee.break_in) == 0:
                 return Response(
-                    {'message': 'Already break out today'},
+                    {'message': 'No break is running currently.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
-            
-            employee.break_out = datetime.now()
+            if len(employee.break_in) == len(employee.break_out):
+                return Response(
+                    {'message': 'No active break.'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            employee.break_out.append(datetime.now())
             employee.save()
 
             return Response(
@@ -243,8 +276,8 @@ class break_outAPIView(APIView):
 
 
 
-
 class punch_outAPIView(APIView):
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         serializer = punch_outSerializer(data=request.data)
@@ -283,6 +316,12 @@ class punch_outAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
+            if len(employee.break_in) > len(employee.break_out):
+                return Response(
+                    {'message': 'Cannot punch out while on break'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
             employee.punch_out = datetime.now()
             employee.save()
 
@@ -300,6 +339,7 @@ class punch_outAPIView(APIView):
 
 
 class refresh_tokenAPIView(APIView):
+    permission_classes = [IsAuthenticated]
     
     def post(self, request):
         serializer = refreshTokenSerializer(data=request.data)
@@ -325,3 +365,66 @@ class refresh_tokenAPIView(APIView):
                 )
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+
+def calculate_working_hours(punch_in, punch_out, break_in, break_out):
+    total_break = timedelta()
+
+    for break_in, break_out in zip(break_in, break_out):
+        total_break += (break_out - break_in)
+                        
+    working_duration = punch_out - punch_in - total_break
+
+    return (working_duration)
+
+
+
+class working_hoursAPIView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        email = request.data.get('email')
+        
+        try:
+            employee = register.objects.get(email=email)
+            
+        except register.DoesNotExist:
+            return Response(
+                {'message': 'Employee not registered'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        today = datetime.now().date()
+        try:
+            attendance = Attendance.objects.get(
+                employee_id=employee,
+                email=email,
+                date__date=today
+            )
+
+        except Attendance.DoesNotExist:
+            return Response(
+                {'message': 'No punch in record found for today'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if attendance.punch_in and attendance.punch_out:
+            attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
+            attendance.save()
+        
+        total_seconds = int(attendance.working_hours.total_seconds())
+
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+        seconds = total_seconds % 60
+
+        working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
+        
+
+        return Response(
+            {
+                "message": "Working hours calculated successfully",
+                "working_hours": working_hours
+            },
+            status=status.HTTP_200_OK
+        )

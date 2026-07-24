@@ -12,6 +12,7 @@ class registerSerializer(serializers.ModelSerializer):
 
 class loginSerializer(serializers.Serializer):
 
+    employee_id = serializers.CharField()
     employee_name = serializers.CharField()
     password = serializers.CharField(write_only=True)
 
@@ -77,4 +78,17 @@ class punch_outSerializer(serializers.ModelSerializer):
 class refreshTokenSerializer(serializers.Serializer):
     refresh_token = serializers.CharField()
 
-    
+
+
+class workingHoursSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Attendance
+        fields = ['email']
+
+    def validate(self, data):
+        email = data.get('email')
+
+        if not register.objects.filter(email=email).exists():
+            raise serializers.ValidationError("Email does not correspond to any registered user.")
+
+        return data
