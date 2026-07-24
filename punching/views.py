@@ -381,6 +381,7 @@ def calculate_working_hours(punch_in, punch_out, break_in, break_out):
 
 class working_hoursAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    print("vavhs")
 
     def get(self, request):
         email = request.data.get('email')
