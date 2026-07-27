@@ -340,7 +340,7 @@ class punch_outAPIView(APIView):
 
 
     def get(self, request):
-        email = request.data.email
+        email = request.user.email
 
         try:
             employee = register.objects.get(email=email)
