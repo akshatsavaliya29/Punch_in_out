@@ -1,3 +1,4 @@
+from argparse import Action
 from datetime import datetime, time
 from urllib import request
 
@@ -14,8 +15,12 @@ from .models import register, Attendance
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from datetime import timedelta
 from drf_spectacular.utils import extend_schema
+from pydantic import BaseModel, ValidationError
+from typing import Literal
 
 # Create your views here.
+class Action(BaseModel):
+    action: Literal['in', 'out', 'working_hours']
 
 
 class registerAPIView(APIView):
@@ -94,7 +99,7 @@ class loginAPIView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-class punch_inAPIView(APIView):
+class punchAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
@@ -108,66 +113,176 @@ class punch_inAPIView(APIView):
         tags=["Attendance"]
     )
     
-    def post(self, request):
-        # jwt_headers = request.headers.get('Authorization')
-        # email = decrypt_jwt_token(jwt_headers)
-        # serializer = punch_inSerializer(data=request.data)
+    def post(self, request, action):
+        
+        try:
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be either "in" or "out".'}, status=400)
 
-        # if serializer.is_valid():
 
-        email = request.user.email
+        if data.action == 'in':
+            email = request.user.email
+
+            try:
+                employee = register.objects.get(email=email)
+
+            except register.DoesNotExist:
+                return Response(
+                    {'message': 'Employee not registered'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            today = datetime.now().date()
+
+            if  Attendance.objects.filter(
+                email=email,
+                date__date=today
+            ).exists():
+                return Response(
+                    {'message': 'Already punched in today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            name = User.objects.get(email=email).username
+
+            attendance = Attendance.objects.create(
+                employee_name=name,
+                employee_id=employee,
+                email=email,
+                punch_in=datetime.now()
+            )
+
+            return Response(
+                {
+                    'message': 'Punch in successful',
+                    'punch_in': attendance.punch_in
+                },
+                status=status.HTTP_201_CREATED
+            )
+
+        # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+        elif data.action == 'out':
+            email = request.user.email
+
+            try:
+                employee = register.objects.get(email=email)
+
+            except register.DoesNotExist:
+                return Response(
+                    {'message': 'Employee not registered'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            today = datetime.now().date()
+
+            try:
+                attendance = Attendance.objects.get(
+                    employee_id=employee,
+                    email=email,
+                    date__date=today
+                )
+
+            except Attendance.DoesNotExist:
+                return Response(
+                    {'message': 'No punch in record found for today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if attendance.punch_out is not None:
+                return Response(
+                    {'message': 'Already punched out today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if len(attendance.break_in) > len(attendance.break_out):
+                return Response(
+                    {'message': 'Cannot punch out while on break'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            attendance.punch_out = datetime.now()
+            attendance.save()
+
+            return Response(
+                {
+                    'message': 'Punch out successful',
+                    'punch_out': attendance.punch_out
+                },
+                status=status.HTTP_200_OK
+            )
+
+        # else:
+        #     return Response(
+        #         {'message': 'Invalid should be either "punch_in" or "punch_out"'},
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
+
+
+    def get(self, request, action):
 
         try:
-            employee = register.objects.get(email=email)
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be "working_hours".'}, status=400)
 
-        except register.DoesNotExist:
+        if data.action == 'working_hours':
+            email = request.user.email
+            
+            try:
+                employee = register.objects.get(email=email)
+
+            except register.DoesNotExist:
+                return Response(
+                    {'message': 'Employee not registered'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            today = datetime.now().date()
+            try:
+                attendance = Attendance.objects.get(
+                    employee_id=employee,
+                    email=email,
+                    date__date=today
+                )
+
+            except Attendance.DoesNotExist:
+                return Response(
+                    {'message': 'No punch in record found for today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if attendance.punch_out is None:
+                return Response(
+                    {'message': 'Cannot calculate working hours without punch out'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if attendance.punch_in and attendance.punch_out:
+                attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
+                attendance.save()
+            
+            total_seconds = int(attendance.working_hours.total_seconds())
+
+            hours = total_seconds // 3600
+            minutes = (total_seconds % 3600) // 60
+            seconds = total_seconds % 60
+
+            working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
+            
             return Response(
-                {'message': 'Employee not registered'},
-                status=status.HTTP_400_BAD_REQUEST
+                {
+                    "message": "Working hours calculated successfully",
+                    "working_hours": working_hours
+                },
+                status=status.HTTP_200_OK
             )
 
-        today = datetime.now().date()
-
-        if  Attendance.objects.filter(
-            email=email,
-            date__date=today
-        ).exists():
-            return Response(
-                {'message': 'Already punched in today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        name = User.objects.get(email=email).username
-
-        attendance = Attendance.objects.create(
-            employee_name=name,
-            employee_id=employee,
-            email=email,
-            punch_in=datetime.now()
-        )
-
-        return Response(
-            {
-                'message': 'Punch in successful',
-                'punch_in': attendance.punch_in
-            },
-            status=status.HTTP_201_CREATED
-        )
-
-    # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-# class punch_inAPIView(APIView):
-
-#     def patch(self, request):
-#         serializer = punch_inSerializer(data=request.data)
-#         if serializer.is_valid():
-#             serializer.save()
-#             return Response(serializer.data, status=status.HTTP_201_CREATED)
-#         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-class break_inAPIView(APIView):
+class breakAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
@@ -180,90 +295,71 @@ class break_inAPIView(APIView):
         },
         tags=["Attendance"]
     )
-    def post(self, request):
-        # serializer = break_inSerializer(data=request.data)
 
-        # if serializer.is_valid():
-
-        email = request.user.email
+    def post(self, request, action):
 
         try:
-            employee = register.objects.get(email=email)
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be either "in" or "out".'}, status=400)
+        
 
-        except register.DoesNotExist:
+        if data.action == 'in':
+            email = request.user.email
+
+            try:
+                employee = register.objects.get(email=email)
+
+            except register.DoesNotExist:
+                return Response(
+                    {'message': 'Employee not registered'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            today = datetime.now().date()
+
+            try:
+                employee = Attendance.objects.get(
+                    employee_id=employee,
+                    email=email,  
+                    date__date=today
+                )
+
+            except Attendance.DoesNotExist:
+                return Response(
+                    {'message': 'No punch in record found for today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if employee.punch_out is not None:
+                return Response(
+                    {'message': 'Already punched out today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if len(employee.break_in) > len(employee.break_out):
+                return Response(
+                    {'message': 'Already on break today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            employee.break_in.append(datetime.now())
+            employee.save()
+
+            # employee.break_in = datetime.now()
+            # employee.save()
+
             return Response(
-                {'message': 'Employee not registered'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        today = datetime.now().date()
-
-        try:
-            employee = Attendance.objects.get(
-                employee_id=employee,
-                email=email,  
-                date__date=today
-            )
-
-        except Attendance.DoesNotExist:
-            return Response(
-                {'message': 'No punch in record found for today'},
-                status=status.HTTP_400_BAD_REQUEST
+                {
+                    'message': 'Break in successful',
+                    'break_in': employee.break_in
+                },
+                status=status.HTTP_200_OK
             )
         
-        if employee.punch_out is not None:
-            return Response(
-                {'message': 'Already punched out today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        # if employee.break_in is not None:
-        #     return Response(
-        #         {'message': 'Already on break today'},
-        #         status=status.HTTP_400_BAD_REQUEST
-        #     ) 
+        # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        if len(employee.break_in) > len(employee.break_out):
-            return Response(
-                {'message': 'Already on break today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        employee.break_in.append(datetime.now())
-        employee.save()
-
-        # employee.break_in = datetime.now()
-        # employee.save()
-
-        return Response(
-            {
-                'message': 'Break in successful',
-                'break_in': employee.break_in
-            },
-            status=status.HTTP_200_OK
-        )
-       
-    # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-class break_outAPIView(APIView):
-    permission_classes = [IsAuthenticated]
-    @extend_schema(
-        summary="Break Out",
-        description="Record the break-out time for an authenticated employee.",
-        request=None,
-        responses={
-            200: None,
-            400: None,
-        },
-        tags=["Attendance"]
-    )
-    def post(self, request):
-
-        # serializer = break_outSerializer(data=request.data)
-        
-        # if serializer.is_valid():
-
+        elif data.action == 'out':
             email = request.user.email
 
             try:
@@ -302,16 +398,12 @@ class break_outAPIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
             
-            # if employee.break_out is not None:
-            #     return Response(
-            #         {'message': 'Already break out today'},
-            #         status=status.HTTP_400_BAD_REQUEST
-            #     )
             if len(employee.break_in) == 0:
                 return Response(
                     {'message': 'No break is running currently.'},
                     status=status.HTTP_400_BAD_REQUEST
                 )
+            
             if len(employee.break_in) == len(employee.break_out):
                 return Response(
                     {'message': 'No active break.'},
@@ -329,129 +421,11 @@ class break_outAPIView(APIView):
                 status=status.HTTP_200_OK
             )
 
-        # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-    
-
-
-
-class punch_outAPIView(APIView):
-    permission_classes = [IsAuthenticated]
-
-    @extend_schema(
-        summary="Punch Out",
-        description="Record the punch-out time for an authenticated employee.",
-        request=None,
-        responses={
-            200: None,
-            400: None,
-        },
-        tags=["Attendance"]
-    )
-
-    def post(self, request):
-        # serializer = punch_outSerializer(data=request.data)
-
-        # if serializer.is_valid():
-
-        email = request.user.email
-
-        try:
-            employee = register.objects.get(email=email)
-
-        except register.DoesNotExist:
-            return Response(
-                {'message': 'Employee not registered'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        today = datetime.now().date()
-        
-        try:
-            employee = Attendance.objects.get(
-                employee_id=employee,
-                email=email,
-                date__date=today
-            )
-
-        except Attendance.DoesNotExist:
-            return Response(
-                {'message': 'No punch in record found for today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        if employee.punch_out is not None:  
-            return Response(
-                {'message': 'Already punched out today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        
-        if len(employee.break_in) > len(employee.break_out):
-            return Response(
-                {'message': 'Cannot punch out while on break'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        employee.punch_out = datetime.now()
-        employee.save()
-
-        return Response(
-            {
-                'message': 'Punch out successful',
-                'punch_out': employee.punch_out
-            },
-            status=status.HTTP_200_OK
-        )
-
-    # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-    def get(self, request):
-        email = request.user.email
-
-        try:
-            employee = register.objects.get(email=email)
-
-        except register.DoesNotExist:
-            return Response(
-                {'message': 'Employee not registered'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        today = datetime.now().date()
-        try:
-            attendance = Attendance.objects.get(
-                employee_id=employee,
-                email=email,
-                date__date=today
-            )
-
-        except Attendance.DoesNotExist:
-            return Response(
-                {'message': 'No punch in record found for today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if attendance.punch_in and attendance.punch_out:
-            attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
-            attendance.save()
-        
-        total_seconds = int(attendance.working_hours.total_seconds())
-
-        hours = total_seconds // 3600
-        minutes = (total_seconds % 3600) // 60
-        seconds = total_seconds % 60
-
-        working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
-        
-
-        return Response(
-            {
-                "message": "Working hours calculated successfully",
-                "working_hours": working_hours
-            },
-            status=status.HTTP_200_OK
-        )
-    
-
+        # else:
+        #     return Response(
+        #         {'message': 'Invalid should be either "break_in" or "break_out"'},
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
 
 
 class refresh_tokenAPIView(APIView):
@@ -492,6 +466,7 @@ class refresh_tokenAPIView(APIView):
                 )
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
     
 
 def calculate_working_hours(punch_in, punch_out, break_in, break_out):
@@ -503,61 +478,3 @@ def calculate_working_hours(punch_in, punch_out, break_in, break_out):
     working_duration = punch_out - punch_in - total_break
 
     return (working_duration)
-
-
-
-
-
-
-
-
-
-# class working_hoursAPIView(APIView):
-#     permission_classes = [IsAuthenticated]
-
-#     def get(self, request):
-#         email = request.data.get('email')
-        
-#         try:
-#             employee = register.objects.get(email=email)
-            
-#         except register.DoesNotExist:
-#             return Response(
-#                 {'message': 'Employee not registered'},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-
-#         today = datetime.now().date()
-#         try:
-#             attendance = Attendance.objects.get(
-#                 employee_id=employee,
-#                 email=email,
-#                 date__date=today
-#             )
-
-#         except Attendance.DoesNotExist:
-#             return Response(
-#                 {'message': 'No punch in record found for today'},
-#                 status=status.HTTP_400_BAD_REQUEST
-#             )
-
-#         if attendance.punch_in and attendance.punch_out:
-#             attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
-#             attendance.save()
-        
-#         total_seconds = int(attendance.working_hours.total_seconds())
-
-#         hours = total_seconds // 3600
-#         minutes = (total_seconds % 3600) // 60
-#         seconds = total_seconds % 60
-
-#         working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
-        
-
-#         return Response(
-#             {
-#                 "message": "Working hours calculated successfully",
-#                 "working_hours": working_hours
-#             },
-#             status=status.HTTP_200_OK
-#         )
