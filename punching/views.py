@@ -1,3 +1,4 @@
+from argparse import Action
 from datetime import datetime, time
 from urllib import request
 
@@ -14,8 +15,12 @@ from .models import register, Attendance
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from datetime import timedelta
 from drf_spectacular.utils import extend_schema
+from pydantic import BaseModel, ValidationError
+from typing import Literal
 
 # Create your views here.
+class Action(BaseModel):
+    action: Literal['in', 'out', 'working_hours']
 
 
 class registerAPIView(APIView):
@@ -109,7 +114,14 @@ class punchAPIView(APIView):
     )
     
     def post(self, request, action):
-        if action == 'in':
+        
+        try:
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be either "in" or "out".'}, status=400)
+
+
+        if data.action == 'in':
             email = request.user.email
 
             try:
@@ -152,7 +164,7 @@ class punchAPIView(APIView):
         # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-        elif action == 'out':
+        elif data.action == 'out':
             email = request.user.email
 
             try:
@@ -202,59 +214,71 @@ class punchAPIView(APIView):
                 status=status.HTTP_200_OK
             )
 
-        else:
-            return Response(
-                {'message': 'Invalid should be either "punch_in" or "punch_out"'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        # else:
+        #     return Response(
+        #         {'message': 'Invalid should be either "punch_in" or "punch_out"'},
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
 
 
-    def get(self, request, action = None):
-        
-        email = request.user.email
-        
+    def get(self, request, action):
+
         try:
-            employee = register.objects.get(email=email)
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be "working_hours".'}, status=400)
 
-        except register.DoesNotExist:
+        if data.action == 'working_hours':
+            email = request.user.email
+            
+            try:
+                employee = register.objects.get(email=email)
+
+            except register.DoesNotExist:
+                return Response(
+                    {'message': 'Employee not registered'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            today = datetime.now().date()
+            try:
+                attendance = Attendance.objects.get(
+                    employee_id=employee,
+                    email=email,
+                    date__date=today
+                )
+
+            except Attendance.DoesNotExist:
+                return Response(
+                    {'message': 'No punch in record found for today'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if attendance.punch_out is None:
+                return Response(
+                    {'message': 'Cannot calculate working hours without punch out'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            if attendance.punch_in and attendance.punch_out:
+                attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
+                attendance.save()
+            
+            total_seconds = int(attendance.working_hours.total_seconds())
+
+            hours = total_seconds // 3600
+            minutes = (total_seconds % 3600) // 60
+            seconds = total_seconds % 60
+
+            working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
+            
             return Response(
-                {'message': 'Employee not registered'},
-                status=status.HTTP_400_BAD_REQUEST
+                {
+                    "message": "Working hours calculated successfully",
+                    "working_hours": working_hours
+                },
+                status=status.HTTP_200_OK
             )
-
-        today = datetime.now().date()
-        try:
-            attendance = Attendance.objects.get(
-                employee_id=employee,
-                email=email,
-                date__date=today
-            )
-
-        except Attendance.DoesNotExist:
-            return Response(
-                {'message': 'No punch in record found for today'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if attendance.punch_in and attendance.punch_out:
-            attendance.working_hours = calculate_working_hours(attendance.punch_in, attendance.punch_out, attendance.break_in, attendance.break_out)
-            attendance.save()
-        
-        total_seconds = int(attendance.working_hours.total_seconds())
-
-        hours = total_seconds // 3600
-        minutes = (total_seconds % 3600) // 60
-        seconds = total_seconds % 60
-
-        working_hours = f"{hours:02}:{minutes:02}:{seconds:02}"
-        
-        return Response(
-            {
-                "message": "Working hours calculated successfully",
-                "working_hours": working_hours
-            },
-            status=status.HTTP_200_OK
-        )
 
 
 
@@ -274,7 +298,13 @@ class breakAPIView(APIView):
 
     def post(self, request, action):
 
-        if action == 'in':
+        try:
+            data = Action(action=action)
+        except ValidationError as e:
+            return Response({'message': 'Invalid action. Should be either "in" or "out".'}, status=400)
+        
+
+        if data.action == 'in':
             email = request.user.email
 
             try:
@@ -329,7 +359,7 @@ class breakAPIView(APIView):
         
         # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        elif action == 'out':
+        elif data.action == 'out':
             email = request.user.email
 
             try:
@@ -391,11 +421,11 @@ class breakAPIView(APIView):
                 status=status.HTTP_200_OK
             )
 
-        else:
-            return Response(
-                {'message': 'Invalid should be either "break_in" or "break_out"'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+        # else:
+        #     return Response(
+        #         {'message': 'Invalid should be either "break_in" or "break_out"'},
+        #         status=status.HTTP_400_BAD_REQUEST
+        #     )
 
 
 class refresh_tokenAPIView(APIView):
