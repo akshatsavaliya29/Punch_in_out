@@ -108,10 +108,8 @@ class punchAPIView(APIView):
         tags=["Attendance"]
     )
     
-    def post(self, request):
-        action = request.data.get('action')
-
-        if action == 'punch_in':
+    def post(self, request, action):
+        if action == 'in':
             email = request.user.email
 
             try:
@@ -154,7 +152,7 @@ class punchAPIView(APIView):
         # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-        elif action == 'punch_out':
+        elif action == 'out':
             email = request.user.email
 
             try:
@@ -211,9 +209,10 @@ class punchAPIView(APIView):
             )
 
 
-    def get(self, request):
+    def get(self, request, action = None):
+        
         email = request.user.email
-
+        
         try:
             employee = register.objects.get(email=email)
 
@@ -273,10 +272,9 @@ class breakAPIView(APIView):
         tags=["Attendance"]
     )
 
-    def post(self, request):
-        action = request.data.get('action')
+    def post(self, request, action):
 
-        if action == 'break_in':
+        if action == 'in':
             email = request.user.email
 
             try:
@@ -331,7 +329,7 @@ class breakAPIView(APIView):
         
         # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        elif action == 'break_out':
+        elif action == 'out':
             email = request.user.email
 
             try:
@@ -438,6 +436,7 @@ class refresh_tokenAPIView(APIView):
                 )
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
     
 
 def calculate_working_hours(punch_in, punch_out, break_in, break_out):
