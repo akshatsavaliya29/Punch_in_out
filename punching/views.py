@@ -405,7 +405,7 @@ class punch_outAPIView(APIView):
     # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def get(self, request):
-        email = request.data.email
+        email = request.user.email
 
         try:
             employee = register.objects.get(email=email)
