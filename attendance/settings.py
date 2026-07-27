@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "punching",
     "rest_framework_simplejwt",
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [
@@ -70,6 +71,9 @@ REST_FRAMEWORK = {
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
+    ),
+    'DEFAULT_SCHEMA_CLASS': (
+        'drf_spectacular.openapi.AutoSchema'
     ),
 }
 
@@ -162,3 +166,13 @@ STATIC_URL = "static/"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'attendance API',
+    'DESCRIPTION': 'Punch_in and Punch_out API for attendance system',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    # Optional groups or tags formatting
+    'COMPONENT_SPLIT_REQUEST': True, 
+}

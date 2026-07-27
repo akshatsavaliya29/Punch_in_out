@@ -13,6 +13,7 @@ from django.contrib.auth.models import User
 from .models import register, Attendance
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from datetime import timedelta
+from drf_spectacular.utils import extend_schema
 
 # Create your views here.
 
@@ -20,9 +21,21 @@ from datetime import timedelta
 class registerAPIView(APIView):
     permission_classes = [AllowAny]
 
+    @extend_schema(
+        summary="Register Employee",
+        description="Register a new employee and create a Django user.",
+        request=registerSerializer,
+        responses={
+            201: registerSerializer,
+            400: None,
+        },
+        tags=["Authentication"]
+    )
+
     def post(self, request):
         serializer = registerSerializer(data=request.data)
 
+        # serializer.is_valid(raise_exception=True)
         if serializer.is_valid():
             # employee_name = serializer.validated_data['employee_name']
             # password = serializer.validated_data['password']
@@ -41,7 +54,18 @@ class registerAPIView(APIView):
     
 class loginAPIView(APIView):
     permission_classes = [AllowAny]
-    
+
+    @extend_schema(
+        summary="Login Employee",
+        description="Authenticate an employee and return JWT tokens.",
+        request=loginSerializer,
+        responses={
+            200: None,
+            400: None,
+            401: None,
+        },
+        tags=["Authentication"]
+    )
     def post(self, request):
         serializer = loginSerializer(data=request.data)
 
@@ -73,6 +97,17 @@ class loginAPIView(APIView):
 class punch_inAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Punch In",
+        description="Record the punch-in time for an authenticated employee.",
+        request=None,
+        responses={
+            201: None,
+            400: None,
+        },
+        tags=["Attendance"]
+    )
+    
     def post(self, request):
         # jwt_headers = request.headers.get('Authorization')
         # email = decrypt_jwt_token(jwt_headers)
@@ -135,6 +170,16 @@ class punch_inAPIView(APIView):
 class break_inAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Break In",
+        description="Record the break-in time for an authenticated employee.",
+        request=None,
+        responses={
+            200: None,
+            400: None,
+        },
+        tags=["Attendance"]
+    )
     def post(self, request):
         # serializer = break_inSerializer(data=request.data)
 
@@ -203,6 +248,16 @@ class break_inAPIView(APIView):
 
 class break_outAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    @extend_schema(
+        summary="Break Out",
+        description="Record the break-out time for an authenticated employee.",
+        request=None,
+        responses={
+            200: None,
+            400: None,
+        },
+        tags=["Attendance"]
+    )
     def post(self, request):
 
         # serializer = break_outSerializer(data=request.data)
@@ -282,6 +337,17 @@ class break_outAPIView(APIView):
 class punch_outAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        summary="Punch Out",
+        description="Record the punch-out time for an authenticated employee.",
+        request=None,
+        responses={
+            200: None,
+            400: None,
+        },
+        tags=["Attendance"]
+    )
+
     def post(self, request):
         # serializer = punch_outSerializer(data=request.data)
 
@@ -338,7 +404,6 @@ class punch_outAPIView(APIView):
 
     # return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-
     def get(self, request):
         email = request.data.email
 
@@ -391,6 +456,17 @@ class punch_outAPIView(APIView):
 
 class refresh_tokenAPIView(APIView):
     permission_classes = [IsAuthenticated]
+    
+    @extend_schema(
+        summary="Refresh Token",
+        description="Generate a new access token using a valid refresh token.",
+        request=refreshTokenSerializer,
+        responses={
+            200: None,
+            400: None,
+        },
+        tags=["Authentication"]
+    )
     
     def post(self, request):
         serializer = refreshTokenSerializer(data=request.data)
